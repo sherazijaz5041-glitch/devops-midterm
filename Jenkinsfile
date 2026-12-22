@@ -5,6 +5,7 @@ pipeline {
         IMAGE_REPO = 'sheraz112/devops-portal'
         HOST_PORT  = '3001'
         DOCKER_CRED_ID = 'dockerhub-creds'
+        PATH = "C:\\Users\\PAK\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
     }
 
     options {
