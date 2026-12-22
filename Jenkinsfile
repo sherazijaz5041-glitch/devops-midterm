@@ -178,18 +178,7 @@ pipeline {
                           exit 1
                         '''
                     } else {
-                        bat '''
-                          powershell -NoProfile -Command ^
-                            "$ok=$false; for($i=1;$i -le 18;$i++){ " ^
-                            "$s=(docker inspect --format '{{.State.Health.Status}}' assignment-portal 2>$null); " ^
-                            "Write-Host \"Attempt $i: health=$s\"; " ^
-                            "if($s -eq 'healthy'){ " ^
-                            "try { $r=Invoke-WebRequest -Uri 'http://localhost:%HOST_PORT%/api/health' -UseBasicParsing -TimeoutSec 5; " ^
-                            "Write-Host \"HTTP /api/health -> $($r.StatusCode) $($r.Content)\"; " ^
-                            "if($r.StatusCode -eq 200){ $ok=$true; break } } catch {} } " ^
-                            "Start-Sleep -Seconds 3 }; " ^
-                            "if(-not $ok){ Write-Host 'ERROR: Portal failed health check!'; exit 1 }"
-                        '''
+                        bat "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\health-check.ps1 -ContainerName assignment-portal -Port ${env.HOST_PORT}"
                     }
                 }
             }
