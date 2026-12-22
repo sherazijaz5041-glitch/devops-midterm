@@ -9,7 +9,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-const DATA_DIR = path.join(__dirname, 'data');
+// Read data directory from environment variable (falls back to ./data)
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const DATA_FILE = path.join(DATA_DIR, 'submissions.json');
 
 // Ensure data directory exists
@@ -17,7 +18,7 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// In-memory submissions cache
+// In-memory submissions cache synced with DATA_FILE
 let submissions = [];
 
 function loadSubmissions() {
@@ -25,6 +26,8 @@ function loadSubmissions() {
     if (fs.existsSync(DATA_FILE)) {
       const raw = fs.readFileSync(DATA_FILE, 'utf-8');
       submissions = JSON.parse(raw);
+    } else {
+      submissions = [];
     }
   } catch (err) {
     submissions = [];
@@ -33,6 +36,9 @@ function loadSubmissions() {
 
 function saveSubmissions() {
   try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
     fs.writeFileSync(DATA_FILE, JSON.stringify(submissions, null, 2), 'utf-8');
   } catch (err) {
     console.error('Error saving submissions to file:', err.message);
@@ -56,7 +62,12 @@ function isValidUrl(urlString) {
 
 // API Health Check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    dataDir: DATA_DIR,
+    submissionCount: submissions.length,
+    timestamp: new Date().toISOString()
+  });
 });
 
 // GET /api/submissions - Retrieve all submissions
@@ -134,5 +145,8 @@ app.__resetSubmissions = function() {
   submissions = [];
   saveSubmissions();
 };
+
+app.__dataFile = DATA_FILE;
+app.__dataDir = DATA_DIR;
 
 module.exports = app;

@@ -1,150 +1,107 @@
-# CSC418 DevOps Lab Midterm Examination
-## Assignment Submission Portal with Automated CI Testing & Local Report Delivery
+# CSC418 DevOps — Assignment Submission Portal (Lab Final)
 
-**Course:** CSC418 DevOps  
-**Institution:** COMSATS University Islamabad, Attock Campus  
-**Student Name:** Muhammad Sheraz Ijaz  
-**Registration Number:** FA23-BSE-065  
-**Email:** sherazijaz5041@gmail.com  
-**GitHub Repository:** `https://github.com/sherazijaz5041-glitch/devops-midterm`  
+Containerised **Assignment Submission Portal** built with **Node.js / Express**, **Docker**, **Docker Compose**, and **Jenkins CI/CD**.
 
----
+## Student & Repository Info
+- **Student:** M.Sheraz Ijaz (`FA23-BSE-065`)
+- **Course:** CSC418 DevOps — Lab Final Examination
+- **GitHub Repository:** `https://github.com/sherazijaz5041-glitch/devops-midterm`
+- **Docker Hub Image:** `https://hub.docker.com/r/sheraz112/devops-portal`
 
-## 📌 Project Overview
-This project is an automated **Assignment Submission Portal** developed for the CSC418 DevOps Midterm Examination. It features:
-1. **Interactive Web Application**: Form for students to submit assignments (Name, Registration Number, Title, and Submission URL) with real-time field and URL validation, persistent storage, and live submission feed.
-2. **Automated Testing Suite**: Standardized test cases verifying complete details submission, missing registration number rejection, and invalid URL rejection.
-3. **Continuous Integration (CI) Pipeline**: GitHub Actions workflow that automatically executes tests on every push, ensuring test stage failure on defective revisions.
-4. **Local HTTP Report Receiver**: A dedicated HTTP receiver running locally on the instructor/student workstation listening for incoming test reports and saving them as `test-report.json`.
-5. **Bonus Capabilities**:
-   - **Conditional Deployment**: Automatic publication of the portal's static frontend to GitHub Pages upon push to `main` branch, only when all tests pass.
-   - **Automated Email Reports**: Automated dispatch of test reports with attachment to a configurable email address after both passing and failing runs.
+## Environment Variables
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `DATA_DIR` | `./data` (Docker: `/data`) | Directory where `submissions.json` is stored |
+| `PORT` | `3000` | Port the server listens on (always binds to `0.0.0.0`) |
+| `HOST_PORT` | `3001` | Host port mapped by Docker Compose (`3001:3000`) |
 
 ---
 
-## 🚀 1. How to Run the Application Locally
+## Method 1: Dockerfile (`docker build` / `docker run`)
 
-### Prerequisites
-- Node.js (v18 or higher)
-- npm (v9 or higher)
-
-### Installation
-```bash
-# Clone the repository
-git clone https://github.com/sherazijaz5041-glitch/devops-midterm.git
-cd devops-midterm
-
-# Install dependencies
-npm install
+### Build the image
+```powershell
+docker build -t sheraz112/devops-portal:latest .
 ```
 
-### Start Web Server
-```bash
-npm start
+### Run the automated tests inside a container
+```powershell
+docker run --rm --name portal-test sheraz112/devops-portal:latest npm test
 ```
-Open your browser and navigate to:
+
+### Start the portal with a named volume
+```powershell
+docker volume create csc418_portal_data
+docker run -d --name assignment-portal `
+  -p 3001:3000 `
+  -e DATA_DIR=/data `
+  -e PORT=3000 `
+  -v csc418_portal_data:/data `
+  sheraz112/devops-portal:latest
 ```
-http://localhost:3000
+
+### Prove persistence across container removal
+```powershell
+# 1. Save a submission via UI (http://localhost:3001) or API
+Invoke-RestMethod -Uri "http://localhost:3001/api/submissions" -Method Post `
+  -ContentType "application/json" `
+  -Body '{"studentName":"M.Sheraz Ijaz","regNo":"FA23-BSE-065","assignmentTitle":"Lab Final","submissionUrl":"https://github.com/sherazijaz5041-glitch/devops-midterm"}'
+
+# 2. Remove and recreate container using the same named volume
+docker rm -f assignment-portal
+docker run -d --name assignment-portal -p 3001:3000 -e DATA_DIR=/data -e PORT=3000 -v csc418_portal_data:/data sheraz112/devops-portal:latest
+
+# 3. Verify the submission is still listed
+Invoke-RestMethod -Uri "http://localhost:3001/api/submissions"
 ```
 
 ---
 
-## 🧪 2. How to Execute Automated Tests
+## Method 2: Docker Compose (`compose.yaml`)
 
-### Run Tests Directly
-```bash
+### Start the portal (builds automatically)
+```powershell
+docker compose up -d
+```
+
+### Run the automated tests via the Compose test service
+```powershell
+docker compose --profile test run --rm tests
+```
+
+### Prove persistence across `docker compose down` / `up -d`
+```powershell
+docker compose down
+docker compose up -d
+Invoke-RestMethod -Uri "http://localhost:3001/api/submissions"
+```
+
+> **Note:** `docker compose down` stops and removes containers/networks while keeping the named volume `csc418_portal_data` intact. Running **`docker compose down -v`** **deletes the named volume as well**, permanently erasing all saved submissions.
+
+### Inspect the named volume
+```powershell
+docker volume ls
+docker volume inspect csc418_portal_data
+```
+
+---
+
+## Jenkins Pipeline (`Jenkinsfile`)
+The pipeline runs automatically on every GitHub push (via webhook):
+1. **Check Docker Environment** — prints `docker version` and `docker compose version`, sets commit SHA tag.
+2. **Build** — builds `sheraz112/devops-portal:<commit-sha>` from `Dockerfile`.
+3. **Test with Docker** — runs Jest tests inside `docker run --rm`, outputs `test-reports/docker-junit.xml`.
+4. **Test with Compose** — runs Jest tests via `docker compose --profile test run --rm tests`, outputs `test-reports/compose-junit.xml`.
+5. **Push Image to Docker Hub (Bonus)** — logs in with Jenkins credential `dockerhub-creds` and pushes the commit-SHA-tagged image.
+6. **Deploy** — deploys/updates the `portal` service with `docker compose up -d --no-build portal` attached to `csc418_portal_data`.
+7. **Health Check (Bonus)** — waits until container health is `healthy` and `http://localhost:3001/api/health` returns HTTP `200`; fails the build otherwise.
+
+> Failing tests fail the build immediately, skip Push/Deploy/Health Check, leave the running portal and its volume untouched, publish JUnit results, and remove temporary test containers.
+
+---
+
+## Local Tests (Midterm 3 Cases — Isolated Temp Storage)
+```powershell
 npm test
 ```
-
-### Run CI Test & Reporting Engine Locally
-To run tests, generate `test-report.json`, and attempt transmission to the local receiver:
-```bash
-npm run test:ci
-# or
-node scripts/run-and-report.js
-```
-
----
-
-## 📡 3. How to Start the Local Report Receiver
-
-The local report receiver listens on port `5000` and automatically saves incoming payloads to `test-report.json`.
-
-### Option A: Using Node.js
-```bash
-npm run receiver
-# or
-node receiver.js
-```
-
-### Option B: Using Python
-```bash
-python receiver.py
-```
-
-### Forwarding GitHub-Hosted CI to Localhost (Tunneling)
-Since GitHub-hosted runners run in cloud VMs, run a tunnel to forward requests to your local machine:
-```bash
-npx localtunnel --port 5000 --subdomain sheraz-midterm-receiver
-```
-Set the tunnel URL (e.g. `https://sheraz-midterm-receiver.loca.lt/report`) in your GitHub repository Secrets as `RECEIVER_URL`.
-
----
-
-## 🔄 4. Demonstrating the Complete Workflow (Requirement 5)
-
-### Step 1: Passing Run
-1. Ensure the code is in its clean state:
-   ```bash
-   node scripts/toggle-defect.js --fix
-   ```
-2. Commit and push:
-   ```bash
-   git add .
-   git commit -m "feat: complete assignment portal with passing test suite"
-   git push origin main
-   ```
-3. Observe GitHub Actions passing and local `test-report.json` updating with `overallStatus: "PASSED"`.
-
-### Step 2: Defect Introduction (Failing Run)
-1. Introduce defect into the portal:
-   ```bash
-   node scripts/toggle-defect.js --break
-   ```
-2. Commit and push:
-   ```bash
-   git add .
-   git commit -m "test: introduce defect in url validation"
-   git push origin main
-   ```
-3. Observe GitHub Actions failing and local `test-report.json` automatically updating with `overallStatus: "FAILED"`.
-
-### Step 3: Defect Resolution (Passing Run)
-1. Resolve the defect:
-   ```bash
-   node scripts/toggle-defect.js --fix
-   ```
-2. Commit and push:
-   ```bash
-   git add .
-   git commit -m "fix: restore url validation logic"
-   git push origin main
-   ```
-3. Observe GitHub Actions passing and local `test-report.json` returning to `overallStatus: "PASSED"`.
-
----
-
-## 🎁 5. Bonus Tasks Configuration
-
-### Bonus 1: GitHub Pages Conditional Deployment
-- Go to **Settings > Pages** in your GitHub repository.
-- Under **Build and deployment > Source**, select **GitHub Actions**.
-- Your portal demo will be live at: `https://sherazijaz5041-glitch.github.io/devops-midterm/`
-
-### Bonus 2: Automated Email Reports
-Configure the following Repository Secrets (**Settings > Secrets and variables > Actions**):
-- `SMTP_HOST`: (e.g., `smtp.gmail.com`)
-- `SMTP_PORT`: (e.g., `587`)
-- `SMTP_USER`: Your email address
-- `SMTP_PASS`: Your email App Password
-- `REPORT_RECIPIENT_EMAIL`: Configurable recipient email address
+The test suite uses `os.tmpdir()` via `process.env.DATA_DIR` so tests never write to the portal's real data directory.

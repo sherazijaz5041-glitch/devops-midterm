@@ -1,0 +1,11 @@
+node_modules
+.git
+.github
+data
+test-reports
+test-report*.json
+junit*.xml
+*.log
+*.md
+.DS_Store
+Thumbs.db

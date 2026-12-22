@@ -1,0 +1,50 @@
+services:
+  portal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${PORTAL_IMAGE:-sheraz112/devops-portal:latest}
+    container_name: assignment-portal
+    ports:
+      - "${HOST_PORT:-3001}:3000"
+    environment:
+      - DATA_DIR=/data
+      - PORT=3000
+    volumes:
+      - portal_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://127.0.0.1:3000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${PORTAL_IMAGE:-sheraz112/devops-portal:latest}
+    profiles: ["test"]
+    environment:
+      - NODE_ENV=test
+      - JEST_JUNIT_OUTPUT_DIR=/reports
+      - JEST_JUNIT_OUTPUT_NAME=compose-junit.xml
+    volumes:
+      - ${REPORT_DIR:-./test-reports}:/reports
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /reports && npx jest --runInBand --ci --reporters=default --reporters=jest-junit"
+      ]
+
+volumes:
+  portal_data:
+    name: csc418_portal_data
