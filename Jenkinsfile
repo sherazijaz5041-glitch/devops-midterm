@@ -6,6 +6,7 @@ pipeline {
         HOST_PORT  = '3001'
         DOCKER_CRED_ID = 'dockerhub-creds'
         PATH = "C:\\Users\\PAK\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
+        DOCKER_CONFIG = 'C:\\Users\\PAK\\.docker'
     }
 
     options {
@@ -122,10 +123,14 @@ pipeline {
                             '''
                         } else {
                             bat '''
-                              echo %DH_PASS%| docker login -u "%DH_USER%" --password-stdin
-                              docker push %PORTAL_IMAGE%
-                              docker push %IMAGE_REPO%:latest
-                              docker logout
+                              set "TEMP_DOCKER_CFG=%WORKSPACE%\\.docker-ci"
+                              if not exist "%TEMP_DOCKER_CFG%" mkdir "%TEMP_DOCKER_CFG%"
+                              echo {}> "%TEMP_DOCKER_CFG%\\config.json"
+                              echo %DH_PASS%| docker --config "%TEMP_DOCKER_CFG%" login -u "%DH_USER%" --password-stdin
+                              docker --config "%TEMP_DOCKER_CFG%" push %PORTAL_IMAGE%
+                              docker --config "%TEMP_DOCKER_CFG%" push %IMAGE_REPO%:latest
+                              docker --config "%TEMP_DOCKER_CFG%" logout
+                              rmdir /s /q "%TEMP_DOCKER_CFG%" 2>nul
                             '''
                         }
                     }
