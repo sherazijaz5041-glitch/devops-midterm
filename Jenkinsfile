@@ -142,9 +142,15 @@ pipeline {
             steps {
                 script {
                     if (isUnix()) {
-                        sh 'docker compose up -d --no-build portal'
+                        sh '''
+                          docker rm -f assignment-portal 2>/dev/null || true
+                          docker compose up -d --no-build portal
+                        '''
                     } else {
-                        bat 'docker compose up -d --no-build portal'
+                        bat '''
+                          docker rm -f assignment-portal 2>nul
+                          docker compose up -d --no-build portal
+                        '''
                     }
                 }
             }
